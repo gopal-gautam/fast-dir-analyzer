@@ -118,7 +118,7 @@ fn choose(opts: &ScanOptions) -> (Engine, String) {
             #[cfg(windows)]
             {
                 match super::mft::eligibility(opts) {
-                    Ok(()) => (Engine::Mft, String::new()),
+                    Ok(_) => (Engine::Mft, String::new()),
                     Err(why) => (native, why),
                 }
             }

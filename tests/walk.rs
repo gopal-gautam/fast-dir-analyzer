@@ -272,6 +272,25 @@ fn hardlinks_counted_once_only_when_dedup_enabled() {
     assert_eq!(out.tree.dir(0).file_count, 1);
 }
 
+/// Needs an elevated shell: `cargo test -- --ignored live_mft`.
+#[cfg(windows)]
+#[test]
+#[ignore]
+fn live_mft_matches_walker() {
+    let windir = std::env::var("windir").unwrap();
+    let root = Path::new(&windir).join("Fonts");
+    let mut o = opts(&root, EngineChoice::Mft);
+    o.mft_for_subfolders = true;
+    let mft = run(o);
+    assert_eq!(mft.engine, scan::Engine::Mft, "run elevated");
+    let walk = run(opts(&root, EngineChoice::Walk));
+    let (a, b) = (mft.tree.dir(0), walk.tree.dir(0));
+    assert_eq!(a.file_count, b.file_count);
+    assert_eq!(a.dir_count, b.dir_count);
+    let diff = a.total_logical.abs_diff(b.total_logical) as f64;
+    assert!(diff <= b.total_logical as f64 * 0.01, "{} vs {}", a.total_logical, b.total_logical);
+}
+
 #[test]
 fn bench_summary_reports_counts() {
     let td = tempfile::tempdir().unwrap();

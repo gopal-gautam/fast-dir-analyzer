@@ -14,6 +14,8 @@ mod bench;
 mod driver;
 #[cfg(windows)]
 pub mod mft;
+#[cfg(windows)]
+pub mod privilege;
 pub mod walk_std;
 #[cfg(windows)]
 pub mod walk_win;

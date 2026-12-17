@@ -77,7 +77,7 @@ fn u64_at(b: &[u8], o: usize) -> Option<u64> {
 }
 
 /// Verify and undo the update-sequence fixups in place.
-fn apply_fixups(buf: &mut [u8], sector: usize) -> Option<()> {
+pub(crate) fn apply_fixups(buf: &mut [u8], sector: usize) -> Option<()> {
     let usa_off = u16_at(buf, 4)? as usize;
     let usa_count = u16_at(buf, 6)? as usize;
     if usa_count == 0 || sector < 2 || (usa_count - 1) * sector > buf.len() {
@@ -187,10 +187,10 @@ fn resident_value(a: &[u8]) -> Option<&[u8]> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    const SECTOR: usize = 512;
+    pub(crate) const SECTOR: usize = 512;
     const REC: usize = 1024;
 
     fn w(s: &str) -> Vec<u16> {
@@ -198,7 +198,7 @@ mod tests {
     }
 
     /// Resident attribute with an optional name.
-    fn resident(ty: u32, name: &[u16], value: &[u8]) -> Vec<u8> {
+    pub(crate) fn resident(ty: u32, name: &[u16], value: &[u8]) -> Vec<u8> {
         let name_off = 0x18usize;
         let value_off = (name_off + name.len() * 2 + 7) & !7;
         let len = (value_off + value.len() + 7) & !7;
@@ -218,7 +218,7 @@ mod tests {
     }
 
     /// Non-resident unnamed $DATA.
-    fn nonresident_data(vcn0: u64, alloc: u64, size: u64, compressed: Option<u64>) -> Vec<u8> {
+    pub(crate) fn nonresident_data(vcn0: u64, alloc: u64, size: u64, compressed: Option<u64>) -> Vec<u8> {
         let len = 0x48usize;
         let mut a = vec![0u8; len];
         a[0..4].copy_from_slice(&0x80u32.to_le_bytes());
@@ -237,7 +237,7 @@ mod tests {
         a
     }
 
-    fn file_name(parent: u64, name: &str, ns: u8) -> Vec<u8> {
+    pub(crate) fn file_name(parent: u64, name: &str, ns: u8) -> Vec<u8> {
         let n = w(name);
         let mut v = vec![0u8; 0x42 + n.len() * 2];
         v[0..8].copy_from_slice(&parent.to_le_bytes());
@@ -249,7 +249,7 @@ mod tests {
         resident(0x30, &[], &v)
     }
 
-    fn std_info(attrs: u32, modified_ft: i64) -> Vec<u8> {
+    pub(crate) fn std_info(attrs: u32, modified_ft: i64) -> Vec<u8> {
         let mut v = vec![0u8; 0x48];
         v[8..16].copy_from_slice(&modified_ft.to_le_bytes());
         v[0x20..0x24].copy_from_slice(&attrs.to_le_bytes());
@@ -257,7 +257,7 @@ mod tests {
     }
 
     /// A 1 KiB FILE record with update-sequence fixups applied (as on disk).
-    fn make_record(flags: u16, base: u64, links: u16, attrs: &[Vec<u8>]) -> Vec<u8> {
+    pub(crate) fn make_record(flags: u16, base: u64, links: u16, attrs: &[Vec<u8>]) -> Vec<u8> {
         let mut r = vec![0u8; REC];
         r[0..4].copy_from_slice(b"FILE");
         let usa_off = 0x30u16;

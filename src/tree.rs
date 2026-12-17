@@ -92,6 +92,16 @@ impl FileEntry {
     }
 }
 
+/// A borrowed file description for bulk insertion.
+#[derive(Clone, Copy, Debug)]
+pub struct FileView<'a> {
+    pub name: &'a [u16],
+    pub logical: u64,
+    pub alloc: u64,
+    pub modified: u32,
+    pub attrs: u8,
+}
+
 pub struct Tree {
     dirs: Vec<DirNode>,
     files: Vec<FileEntry>,
@@ -205,14 +215,31 @@ impl Tree {
 
     /// Store a directory's files as one contiguous run; returns (count, logical, alloc).
     fn store_files(&mut self, id: u32, files: Vec<FileRec>) -> (u64, u64, u64) {
-        let (mut l, mut a) = (0u64, 0u64);
-        let n = files.len() as u64;
+        self.store_views(
+            id,
+            files.iter().map(|f| FileView {
+                name: &f.name,
+                logical: f.logical,
+                alloc: f.alloc,
+                modified: f.modified,
+                attrs: f.attrs,
+            }),
+        )
+    }
+
+    fn store_views<'a>(
+        &mut self,
+        id: u32,
+        files: impl Iterator<Item = FileView<'a>>,
+    ) -> (u64, u64, u64) {
+        let (mut l, mut a, mut n) = (0u64, 0u64, 0u64);
         let start = self.files.len() as u32;
         for f in files {
+            n += 1;
             l += f.logical;
             a += f.alloc;
             if self.keep_files {
-                let name = self.push_name(&f.name);
+                let name = self.push_name(f.name);
                 self.files.push(FileEntry {
                     name,
                     logical: f.logical,
@@ -336,6 +363,12 @@ impl Tree {
     /// Set a directory's files (once per directory) during a bulk build.
     pub fn set_files(&mut self, id: u32, files: Vec<FileRec>) {
         let (n, _, _) = self.store_files(id, files);
+        self.dirs[id as usize].file_count = n;
+    }
+
+    /// Like [`Tree::set_files`] but borrows names, avoiding a copy per file.
+    pub fn set_file_views<'a>(&mut self, id: u32, files: impl Iterator<Item = FileView<'a>>) {
+        let (n, _, _) = self.store_views(id, files);
         self.dirs[id as usize].file_count = n;
     }
 
