@@ -7,7 +7,70 @@ static GLOBAL: MiMalloc = MiMalloc;
 
 mod app;
 
+use fast_dir_analyzer::scan::{self, EngineChoice};
+
+const BENCH_HELP: &str = "usage: fast-dir-analyzer --bench <path> [--engine auto|walk|mft|portable|baseline|all] [--threads N]";
+
+/// Headless benchmark mode. Returns `None` when the GUI should start instead.
+fn bench_cli() -> Option<i32> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) != Some("--bench") {
+        return None;
+    }
+    attach_console();
+    let Some(path) = args.get(1) else {
+        eprintln!("{BENCH_HELP}");
+        return Some(2);
+    };
+    let mut engine = "auto".to_string();
+    let mut threads = 0usize;
+    let mut it = args[2..].iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--engine" => engine = it.next().cloned().unwrap_or_default(),
+            "--threads" => threads = it.next().and_then(|t| t.parse().ok()).unwrap_or(0),
+            _ => {
+                eprintln!("{BENCH_HELP}");
+                return Some(2);
+            }
+        }
+    }
+    let path = std::path::Path::new(path);
+    let choices: Vec<&str> = if engine == "all" {
+        vec!["baseline", "portable", "walk", "mft"]
+    } else {
+        vec![engine.as_str()]
+    };
+    for c in choices {
+        let r = match c {
+            "baseline" => scan::bench_baseline(path),
+            "auto" => scan::bench(path, EngineChoice::Auto, threads),
+            "walk" => scan::bench(path, EngineChoice::Walk, threads),
+            "mft" => scan::bench(path, EngineChoice::Mft, threads),
+            "portable" => scan::bench(path, EngineChoice::Portable, threads),
+            _ => {
+                eprintln!("{BENCH_HELP}");
+                return Some(2);
+            }
+        };
+        println!("{r}");
+    }
+    Some(0)
+}
+
+#[cfg(windows)]
+fn attach_console() {
+    use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+}
+
+#[cfg(not(windows))]
+fn attach_console() {}
+
 fn main() -> eframe::Result {
+    if let Some(code) = bench_cli() {
+        std::process::exit(code);
+    }
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])

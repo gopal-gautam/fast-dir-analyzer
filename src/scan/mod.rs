@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::tree::Tree;
 
+mod bench;
 mod driver;
 #[cfg(windows)]
 pub mod mft;
@@ -17,6 +18,7 @@ pub mod walk_std;
 #[cfg(windows)]
 pub mod walk_win;
 
+pub use bench::{BenchResult, bench, bench_baseline};
 pub use driver::{Listing, RawDir, long_path, short_path};
 
 /// Which engine the user asked for.
