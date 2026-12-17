@@ -61,8 +61,15 @@ fn bench_cli() -> Option<i32> {
 
 #[cfg(windows)]
 fn attach_console() {
-    use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
-    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    use windows_sys::Win32::System::Console::{
+        ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE,
+    };
+    // Output already redirected (`> file`, a pipe): attaching would reroute it
+    // to the parent's console instead, so only attach when there is none.
+    let out = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
+    if out.is_null() || out as isize == -1 {
+        unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
 }
 
 #[cfg(not(windows))]

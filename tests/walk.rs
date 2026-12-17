@@ -12,6 +12,7 @@ struct Outcome {
     tree: Tree,
     errors: Vec<(String, u32)>,
     engine: scan::Engine,
+    note: String,
 }
 
 fn opts(root: &Path, engine: EngineChoice) -> ScanOptions {
@@ -38,11 +39,12 @@ fn run(o: ScanOptions) -> Outcome {
             ScanEvent::Error { path, code } => errors.push((path, code)),
             ScanEvent::Bulk(t) => tree = *t,
             ScanEvent::Progress { .. } => {}
-            ScanEvent::Done { engine, .. } => {
+            ScanEvent::Done { engine, note, .. } => {
                 return Outcome {
                     tree,
                     errors,
                     engine,
+                    note,
                 };
             }
         }
@@ -354,7 +356,7 @@ fn live_mft_matches_walker() {
     let mut o = opts(&root, EngineChoice::Mft);
     o.mft_for_subfolders = true;
     let mft = run(o);
-    assert_eq!(mft.engine, scan::Engine::Mft, "run elevated");
+    assert_eq!(mft.engine, scan::Engine::Mft, "fell back: {}", mft.note);
     let walk = run(opts(&root, EngineChoice::Walk));
     let (a, b) = (mft.tree.dir(0), walk.tree.dir(0));
     assert_eq!(a.file_count, b.file_count);

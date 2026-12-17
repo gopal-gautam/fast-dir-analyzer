@@ -172,10 +172,24 @@ pub fn scan(opts: &ScanOptions, tx: &Sender<ScanEvent>, cancel: &AtomicBool) -> 
     read_exact_at(&vol, first.as_mut(), vd.MftStartLcn as u64 * cluster)?;
     let mut rec0 = first.as_mut()[..rec_size].to_vec();
     drop(first);
-    let ext = runs::mft_extents(&mut rec0, sector).ok_or("cannot decode $MFT run list")?;
+    // Volume reads must be sector-aligned; 4096 covers 512 and 4K sectors.
+    let mut read = |off: u64, len: usize| -> Option<Vec<u8>> {
+        let start = off & !4095;
+        let end = (off + len as u64).next_multiple_of(4096);
+        let mut b = AlignedBuf::new((end - start) as usize);
+        read_exact_at(&vol, b.as_mut(), start).ok()?;
+        let s = (off - start) as usize;
+        Some(b.as_mut()[s..s + len].to_vec())
+    };
+    let geo = runs::Geometry {
+        cluster,
+        rec_size,
+        sector,
+    };
+    let ext = runs::mft_extents(&mut rec0, &geo, &mut read)?;
     let mft_bytes = vd.MftValidDataLength as u64;
     if ext.clusters_covered * cluster < mft_bytes {
-        return Err("$MFT is too fragmented (attribute list)".into());
+        return Err("$MFT run list is incomplete".into());
     }
     let total = mft_bytes / rec_size as u64;
 
