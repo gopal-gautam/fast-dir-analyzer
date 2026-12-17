@@ -44,12 +44,18 @@ impl fmt::Display for BenchResult {
 }
 
 /// Full scan into a `Tree`, exactly as the UI does, and report totals.
-pub fn bench(root: &Path, engine: EngineChoice, threads: usize) -> BenchResult {
+pub fn bench(
+    root: &Path,
+    engine: EngineChoice,
+    threads: usize,
+    dedup_hardlinks: bool,
+) -> BenchResult {
     let t0 = Instant::now();
     let opts = ScanOptions {
         root: root.to_path_buf(),
         engine,
         threads,
+        dedup_hardlinks,
         ..Default::default()
     };
     let h = start(opts);

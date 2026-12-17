@@ -10,7 +10,7 @@ mod ui;
 
 use fast_dir_analyzer::scan::{self, EngineChoice};
 
-const BENCH_HELP: &str = "usage: fast-dir-analyzer --bench <path> [--engine auto|walk|mft|portable|baseline|all] [--threads N]";
+const BENCH_HELP: &str = "usage: fast-dir-analyzer --bench <path> [--engine auto|walk|mft|portable|baseline|all] [--threads N] [--dedup]";
 
 /// Headless benchmark mode. Returns `None` when the GUI should start instead.
 fn bench_cli() -> Option<i32> {
@@ -25,11 +25,13 @@ fn bench_cli() -> Option<i32> {
     };
     let mut engine = "auto".to_string();
     let mut threads = 0usize;
+    let mut dedup = false;
     let mut it = args[2..].iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--engine" => engine = it.next().cloned().unwrap_or_default(),
             "--threads" => threads = it.next().and_then(|t| t.parse().ok()).unwrap_or(0),
+            "--dedup" => dedup = true,
             _ => {
                 eprintln!("{BENCH_HELP}");
                 return Some(2);
@@ -45,10 +47,10 @@ fn bench_cli() -> Option<i32> {
     for c in choices {
         let r = match c {
             "baseline" => scan::bench_baseline(path),
-            "auto" => scan::bench(path, EngineChoice::Auto, threads),
-            "walk" => scan::bench(path, EngineChoice::Walk, threads),
-            "mft" => scan::bench(path, EngineChoice::Mft, threads),
-            "portable" => scan::bench(path, EngineChoice::Portable, threads),
+            "auto" => scan::bench(path, EngineChoice::Auto, threads, dedup),
+            "walk" => scan::bench(path, EngineChoice::Walk, threads, dedup),
+            "mft" => scan::bench(path, EngineChoice::Mft, threads, dedup),
+            "portable" => scan::bench(path, EngineChoice::Portable, threads, dedup),
             _ => {
                 eprintln!("{BENCH_HELP}");
                 return Some(2);

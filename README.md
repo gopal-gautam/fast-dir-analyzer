@@ -33,14 +33,24 @@ Measured on a real user profile: **300,690 folders, 2,086,061 files, 175 GiB**, 
 | Naive tool (`read_dir` + per-file `stat`, one thread) | 261 s |
 | Fast Dir Analyzer, native folder walk (no admin) | **5.3 s** |
 
-Whole-drive scans as Administrator use the NTFS MFT reader instead (see below); it is new in
-this release, so `--bench` numbers and bug reports from real drives are very welcome.
+Whole drive as Administrator: **C: with 883,959 folders, 4,738,839 files, 467 GiB** (SSD).
+
+| Method | Time |
+|---|---|
+| Fast Dir Analyzer, native folder walk (admin) | 34 s cold / 16 s warm |
+| Fast Dir Analyzer, NTFS MFT reader (admin) | **10.2 s** (two runs: 10.2 s, 10.7 s) |
 
 Run your own numbers with the built-in benchmark (prints to the console):
 
 ```powershell
 fast-dir-analyzer.exe --bench C:\Users --engine all
+fast-dir-analyzer.exe --bench C:\ --engine mft --dedup   # as Administrator
 ```
+
+> **Why is the total larger than "Used space" in Explorer?** Windows stores many system
+> files under several names (hard links, e.g. `C:\Windows\WinSxS`), and tools such as pnpm
+> do the same. By default each name is counted, so the folder you look at shows its full size.
+> Turn on **Settings → Count hard-linked files once** (or `--dedup`) to count each file once.
 
 ## Why it is fast
 

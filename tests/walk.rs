@@ -328,6 +328,18 @@ fn reference_skipping(p: &Path, skip: &str) -> (u64, u64, u64) {
 
 #[cfg(windows)]
 #[test]
+fn bench_dedup_counts_hardlinked_file_once() {
+    let td = tempfile::tempdir().unwrap();
+    fs::write(td.path().join("data.bin"), vec![1u8; 5000]).unwrap();
+    fs::hard_link(td.path().join("data.bin"), td.path().join("link.bin")).unwrap();
+    let plain = scan::bench(td.path(), EngineChoice::Walk, 0, false);
+    assert_eq!((plain.files, plain.logical), (2, 10_000));
+    let dedup = scan::bench(td.path(), EngineChoice::Walk, 0, true);
+    assert_eq!((dedup.files, dedup.logical), (1, 5000));
+}
+
+#[cfg(windows)]
+#[test]
 fn hardlinks_counted_once_only_when_dedup_enabled() {
     let td = tempfile::tempdir().unwrap();
     fs::create_dir(td.path().join("a")).unwrap();
@@ -375,7 +387,7 @@ fn bench_summary_reports_counts() {
     let td = tempfile::tempdir().unwrap();
     make_sample(td.path());
     let (bytes, files, dirs) = reference(td.path());
-    let s = scan::bench(td.path(), EngineChoice::Portable, 0);
+    let s = scan::bench(td.path(), EngineChoice::Portable, 0, false);
     assert_eq!((s.files, s.dirs, s.logical), (files, dirs, bytes));
     let b = scan::bench_baseline(td.path());
     assert_eq!((b.files, b.dirs, b.logical), (files, dirs, bytes));
