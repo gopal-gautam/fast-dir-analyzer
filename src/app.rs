@@ -48,6 +48,9 @@ pub struct App {
     pub message: Option<String>,
     pub side: ui::side::SideState,
     pub pending_delete: Option<ui::actions::DeleteRequest>,
+    /// A scan asked for during this frame; started at the next frame start so
+    /// the tree is never replaced while widgets still hold rows from it.
+    scan_requested: bool,
 }
 
 impl App {
@@ -56,6 +59,12 @@ impl App {
             .storage
             .and_then(|s| eframe::get_value(s, "settings"))
             .unwrap_or_default();
+        let app = App::with_settings(settings);
+        app.apply_theme(&cc.egui_ctx);
+        app
+    }
+
+    pub fn with_settings(settings: Settings) -> Self {
         let path = if settings.last_path.is_empty() {
             std::env::var("SystemDrive")
                 .map(|d| d + "\\")
@@ -63,7 +72,7 @@ impl App {
         } else {
             settings.last_path.clone()
         };
-        let app = App {
+        App {
             excluded_text: settings.excluded.join("\n"),
             settings,
             path,
@@ -84,9 +93,8 @@ impl App {
             message: None,
             side: Default::default(),
             pending_delete: None,
-        };
-        app.apply_theme(&cc.egui_ctx);
-        app
+            scan_requested: false,
+        }
     }
 
     pub fn apply_theme(&self, ctx: &egui::Context) {
@@ -109,7 +117,22 @@ impl App {
         p
     }
 
+    /// Ask for a scan of `self.path`; it starts at the beginning of the next frame.
     pub fn start_scan(&mut self) {
+        self.scan_requested = true;
+    }
+
+    /// Frame-start housekeeping: begin a requested scan, take scan events,
+    /// rebuild rows. Everything that replaces the tree happens here.
+    fn begin_frame(&mut self) {
+        if std::mem::take(&mut self.scan_requested) {
+            self.begin_scan();
+        }
+        self.drain();
+        self.refresh_rows();
+    }
+
+    fn begin_scan(&mut self) {
         self.stop_scan();
         let path = self.normalized_path();
         if path.is_empty() {
@@ -381,8 +404,7 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.drain();
-        self.refresh_rows();
+        self.begin_frame();
         if self.scanning() {
             ctx.request_repaint();
         }
@@ -411,9 +433,90 @@ impl eframe::App for App {
         ui::settings_panel::show(self, &ctx);
         ui::errors_panel::show(self, &ctx);
         ui::actions::delete_dialog(self, &ctx);
+        if self.scan_requested {
+            ctx.request_repaint();
+        }
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, "settings", &self.settings);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fast_dir_analyzer::scan::{DirBatch, SubDir};
+    use fast_dir_analyzer::tree::NO_PARENT;
+
+    fn w(s: &str) -> Vec<u16> {
+        s.encode_utf16().collect()
+    }
+
+    /// A finished scan: root with two subfolders, all expanded and listed.
+    fn app_with_scanned_tree(path: &str) -> App {
+        let mut app = App::with_settings(Settings::default());
+        app.path = path.into();
+        let mut t = Tree::new(path, true);
+        let sub = |id, name| SubDir {
+            id,
+            name: w(name),
+            modified: 0,
+            flags: 0,
+        };
+        t.insert(DirBatch {
+            id: 0,
+            parent: NO_PARENT,
+            subdirs: vec![sub(1, "a"), sub(2, "b")],
+            ..Default::default()
+        });
+        for id in [1, 2] {
+            t.insert(DirBatch {
+                id,
+                parent: 0,
+                ..Default::default()
+            });
+        }
+        t.finalize();
+        app.tree = Some(t);
+        app.reset_view();
+        app.refresh_rows();
+        assert_eq!(app.rows.len(), 3);
+        app
+    }
+
+    fn assert_rows_fit_tree(app: &App) {
+        let dirs = app.tree.as_ref().unwrap().len_dirs() as u32;
+        for r in &app.rows {
+            let d = match r.item {
+                Item::Dir(d) | Item::File { dir: d, .. } => d,
+            };
+            assert!(d < dirs, "row for folder {d} but the tree has {dirs}");
+        }
+    }
+
+    #[test]
+    fn scanning_again_mid_frame_never_leaves_rows_from_the_old_tree() {
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path().to_string_lossy().into_owned();
+
+        // Frame N: rows were built at frame start, then "Scan" is clicked in
+        // the top bar before the tree table draws.
+        let mut app = app_with_scanned_tree(&root);
+        app.start_scan();
+        assert_rows_fit_tree(&app);
+        app.begin_frame(); // next frame: the scan starts, rows follow the new tree
+        assert!(app.scanning());
+        assert_rows_fit_tree(&app);
+        app.stop_scan();
+
+        // Same for "Scan this folder" from the table's own context menu.
+        let mut app = app_with_scanned_tree(&root);
+        app.scan_path(root.clone());
+        assert_rows_fit_tree(&app);
+        app.begin_frame(); // next frame: the scan starts, rows follow the new tree
+        assert!(app.scanning());
+        assert_rows_fit_tree(&app);
+        app.stop_scan();
     }
 }
