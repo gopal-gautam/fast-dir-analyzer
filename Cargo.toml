@@ -1,0 +1,53 @@
+[package]
+name = "fast-dir-analyzer"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "A very fast disk space analyzer for Windows: see which folders use your storage, using the NTFS MFT when elevated and a parallel native walker otherwise."
+repository = "https://github.com/gopal-gautam/fast-dir-analyzer"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["disk-usage", "du", "ntfs", "egui", "treemap"]
+categories = ["filesystem", "gui"]
+exclude = ["/docs", "/.github", "/assets", "/.superpowers"]
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "persistence", "wayland", "x11"] }
+egui_extras = "0.38"
+rfd = "0.18"
+crossbeam-channel = "0.5"
+crossbeam-deque = "0.8"
+rustc-hash = "2"
+mimalloc = { version = "0.1", default-features = false }
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
+    "Wdk_System_SystemServices",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Kernel",
+    "Win32_System_Threading",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
