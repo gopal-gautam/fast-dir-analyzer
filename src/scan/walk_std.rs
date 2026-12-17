@@ -39,9 +39,19 @@ pub fn list(path: &Path) -> io::Result<Listing> {
         let (is_dir, attrs, alloc) = classify(&e, &md, &name);
         let modified = secs_1980(md.modified());
         if is_dir {
-            out.dirs.push(RawDir { name: wide(&name), modified, attrs });
+            out.dirs.push(RawDir {
+                name: wide(&name),
+                modified,
+                attrs,
+            });
         } else {
-            out.files.push(FileRec { name: wide(&name), logical: md.len(), alloc, modified, attrs });
+            out.files.push(FileRec {
+                name: wide(&name),
+                logical: md.len(),
+                alloc,
+                modified,
+                attrs,
+            });
         }
     }
     Ok(out)

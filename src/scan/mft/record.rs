@@ -142,9 +142,17 @@ fn parse_inner(buf: &mut [u8], sector: usize, out: &mut ParsedRecord) -> Option<
                 let ns = *v.get(0x41)?;
                 let chars = v.get(0x42..0x42 + n * 2)?;
                 let start = out.name_buf.len() as u32;
-                out.name_buf
-                    .extend(chars.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])));
-                let na = NameAttr { parent, namespace: ns, start, len: n as u32 };
+                out.name_buf.extend(
+                    chars
+                        .chunks_exact(2)
+                        .map(|c| u16::from_le_bytes([c[0], c[1]])),
+                );
+                let na = NameAttr {
+                    parent,
+                    namespace: ns,
+                    start,
+                    len: n as u32,
+                };
                 if ns == NS_DOS {
                     dos_fallback.get_or_insert(na);
                 } else {
@@ -218,7 +226,12 @@ pub(crate) mod tests {
     }
 
     /// Non-resident unnamed $DATA.
-    pub(crate) fn nonresident_data(vcn0: u64, alloc: u64, size: u64, compressed: Option<u64>) -> Vec<u8> {
+    pub(crate) fn nonresident_data(
+        vcn0: u64,
+        alloc: u64,
+        size: u64,
+        compressed: Option<u64>,
+    ) -> Vec<u8> {
         let len = 0x48usize;
         let mut a = vec![0u8; len];
         a[0..4].copy_from_slice(&0x80u32.to_le_bytes());
@@ -324,12 +337,33 @@ pub(crate) mod tests {
 
     #[test]
     fn nonresident_data_sizes() {
-        let p = parsed(make_record(0x1, 0, 1, &[nonresident_data(0, 8192, 5000, None)])).unwrap();
+        let p = parsed(make_record(
+            0x1,
+            0,
+            1,
+            &[nonresident_data(0, 8192, 5000, None)],
+        ))
+        .unwrap();
         assert_eq!(p.data, Some((5000, 8192)));
-        let p = parsed(make_record(0x1, 0, 1, &[nonresident_data(0, 65536, 60000, Some(4096))]))
-            .unwrap();
-        assert_eq!(p.data, Some((60000, 4096)), "compressed uses compressed size on disk");
-        let p = parsed(make_record(0x1, 0, 1, &[nonresident_data(16, 8192, 5000, None)])).unwrap();
+        let p = parsed(make_record(
+            0x1,
+            0,
+            1,
+            &[nonresident_data(0, 65536, 60000, Some(4096))],
+        ))
+        .unwrap();
+        assert_eq!(
+            p.data,
+            Some((60000, 4096)),
+            "compressed uses compressed size on disk"
+        );
+        let p = parsed(make_record(
+            0x1,
+            0,
+            1,
+            &[nonresident_data(16, 8192, 5000, None)],
+        ))
+        .unwrap();
         assert_eq!(p.data, None, "continuation segment carries no sizes");
     }
 
@@ -346,7 +380,10 @@ pub(crate) mod tests {
             0x1,
             0,
             1,
-            &[file_name(5, "LONGNA~1.TXT", 2), file_name(5, "LongName.txt", 1)],
+            &[
+                file_name(5, "LONGNA~1.TXT", 2),
+                file_name(5, "LongName.txt", 1),
+            ],
         ))
         .unwrap();
         assert_eq!(p.names.len(), 1);
@@ -361,7 +398,10 @@ pub(crate) mod tests {
             0x1,
             0,
             2,
-            &[file_name(parent_with_seq, "a.txt", 1), file_name(99, "b.txt", 0)],
+            &[
+                file_name(parent_with_seq, "a.txt", 1),
+                file_name(99, "b.txt", 0),
+            ],
         ))
         .unwrap();
         assert_eq!(p.names.len(), 2);
@@ -382,7 +422,13 @@ pub(crate) mod tests {
     #[test]
     fn extension_record_reports_base() {
         let base = (7u64 << 48) | 42;
-        let p = parsed(make_record(0x1, base, 0, &[nonresident_data(0, 4096, 10, None)])).unwrap();
+        let p = parsed(make_record(
+            0x1,
+            base,
+            0,
+            &[nonresident_data(0, 4096, 10, None)],
+        ))
+        .unwrap();
         assert_eq!(p.base, 42);
         assert_eq!(p.data, Some((10, 4096)));
     }
@@ -390,7 +436,12 @@ pub(crate) mod tests {
     #[test]
     fn reused_record_is_reset() {
         let mut p = ParsedRecord::default();
-        let mut a = make_record(0x1, 0, 1, &[file_name(5, "first", 1), resident(0x80, &[], &[0; 9])]);
+        let mut a = make_record(
+            0x1,
+            0,
+            1,
+            &[file_name(5, "first", 1), resident(0x80, &[], &[0; 9])],
+        );
         assert!(parse(&mut a, 1, SECTOR, &mut p));
         let mut b = make_record(0x3, 0, 1, &[]);
         assert!(parse(&mut b, 2, SECTOR, &mut p));

@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::Sender;
 use crossbeam_deque::{Injector, Stealer, Worker};
 
-use super::{DirBatch, Engine, EngineChoice, FileRec, ScanEvent, ScanOptions, SubDir, dflag, fattr};
+use super::{
+    DirBatch, Engine, EngineChoice, FileRec, ScanEvent, ScanOptions, SubDir, dflag, fattr,
+};
 use crate::tree::NO_PARENT;
 
 /// A subdirectory as reported by a lister.
@@ -95,7 +97,11 @@ pub fn run(opts: ScanOptions, tx: Sender<ScanEvent>, cancel: std::sync::Arc<Atom
             Engine::WalkStd
         }
     };
-    let _ = tx.send(ScanEvent::Done { elapsed: t0.elapsed(), engine, note });
+    let _ = tx.send(ScanEvent::Done {
+        elapsed: t0.elapsed(),
+        engine,
+        note,
+    });
 }
 
 fn walk_native(opts: &ScanOptions, tx: &Sender<ScanEvent>, cancel: &AtomicBool) {
@@ -110,7 +116,11 @@ fn walk_native(opts: &ScanOptions, tx: &Sender<ScanEvent>, cancel: &AtomicBool) 
 
 /// Decide which engine to run and why.
 fn choose(opts: &ScanOptions) -> (Engine, String) {
-    let native = if cfg!(windows) { Engine::Walk } else { Engine::WalkStd };
+    let native = if cfg!(windows) {
+        Engine::Walk
+    } else {
+        Engine::WalkStd
+    };
     match opts.engine {
         EngineChoice::Portable => (Engine::WalkStd, String::new()),
         EngineChoice::Walk => (native, String::new()),
@@ -166,7 +176,12 @@ pub fn walk(opts: &ScanOptions, tx: &Sender<ScanEvent>, cancel: &AtomicBool, lis
         pending: AtomicUsize::new(1),
         excluded: opts.excluded.iter().map(|s| s.to_lowercase()).collect(),
     };
-    shared.injector.push(Job { id: 0, parent: NO_PARENT, path: long_path(&opts.root), hops: 0 });
+    shared.injector.push(Job {
+        id: 0,
+        parent: NO_PARENT,
+        path: long_path(&opts.root),
+        hops: 0,
+    });
     std::thread::scope(|s| {
         for w in workers {
             let sh = &shared;
@@ -218,7 +233,7 @@ fn worker_loop(sh: &Shared, local: Worker<Job>) {
 fn is_excluded(sh: &Shared, name: &[u16]) -> bool {
     !sh.excluded.is_empty() && {
         let n = String::from_utf16_lossy(name).to_lowercase();
-        sh.excluded.iter().any(|e| *e == n)
+        sh.excluded.contains(&n)
     }
 }
 
@@ -226,15 +241,27 @@ fn process(sh: &Shared, local: &Worker<Job>, job: Job) {
     let listing = match (sh.list)(&job.path) {
         Ok(l) => l,
         Err(e) => {
-            let _ = sh.tx.send(ScanEvent::Error { path: short_path(&job.path), code: os_code(&e) });
-            let b = DirBatch { id: job.id, parent: job.parent, flags: dflag::ERROR, ..Default::default() };
+            let _ = sh.tx.send(ScanEvent::Error {
+                path: short_path(&job.path),
+                code: os_code(&e),
+            });
+            let b = DirBatch {
+                id: job.id,
+                parent: job.parent,
+                flags: dflag::ERROR,
+                ..Default::default()
+            };
             if sh.tx.send(ScanEvent::Batch(b)).is_err() {
                 sh.cancel.store(true, Ordering::Relaxed);
             }
             return;
         }
     };
-    let skip_mask = if sh.opts.include_hidden { 0 } else { fattr::HIDDEN | fattr::SYSTEM };
+    let skip_mask = if sh.opts.include_hidden {
+        0
+    } else {
+        fattr::HIDDEN | fattr::SYSTEM
+    };
     let mut files = listing.files;
     if skip_mask != 0 {
         files.retain(|f| f.attrs & skip_mask == 0);
@@ -262,14 +289,31 @@ fn process(sh: &Shared, local: &Worker<Job>, job: Job) {
         if !excluded && follow {
             let mut path = job.path.clone();
             path.push(String::from_utf16_lossy(&d.name));
-            jobs.push(Job { id, parent: job.id, path, hops: job.hops + reparse as u8 });
+            jobs.push(Job {
+                id,
+                parent: job.id,
+                path,
+                hops: job.hops + reparse as u8,
+            });
         } else {
             // Never listed: mark as scanned-empty so the UI does not show it as pending.
             flags |= dflag::SCANNED;
         }
-        subdirs.push(SubDir { id, name: d.name, modified: d.modified, flags });
+        subdirs.push(SubDir {
+            id,
+            name: d.name,
+            modified: d.modified,
+            flags,
+        });
     }
-    let batch = DirBatch { id: job.id, parent: job.parent, name: Vec::new(), subdirs, files, flags: 0 };
+    let batch = DirBatch {
+        id: job.id,
+        parent: job.parent,
+        name: Vec::new(),
+        subdirs,
+        files,
+        flags: 0,
+    };
     if sh.tx.send(ScanEvent::Batch(batch)).is_err() {
         sh.cancel.store(true, Ordering::Relaxed);
         return;

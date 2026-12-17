@@ -34,7 +34,11 @@ impl fmt::Display for BenchResult {
             fmt_size(self.alloc),
             self.errors,
             fmt_count(((self.files + self.dirs) as f64 / self.secs.max(1e-9)) as u64),
-            if self.note.is_empty() { String::new() } else { format!("  ({})", self.note) }
+            if self.note.is_empty() {
+                String::new()
+            } else {
+                format!("  ({})", self.note)
+            }
         )
     }
 }
@@ -42,7 +46,12 @@ impl fmt::Display for BenchResult {
 /// Full scan into a `Tree`, exactly as the UI does, and report totals.
 pub fn bench(root: &Path, engine: EngineChoice, threads: usize) -> BenchResult {
     let t0 = Instant::now();
-    let opts = ScanOptions { root: root.to_path_buf(), engine, threads, ..Default::default() };
+    let opts = ScanOptions {
+        root: root.to_path_buf(),
+        engine,
+        threads,
+        ..Default::default()
+    };
     let h = start(opts);
     let mut tree = Tree::new(&root.to_string_lossy(), true);
     let mut errors = 0;
@@ -67,7 +76,10 @@ pub fn bench(root: &Path, engine: EngineChoice, threads: usize) -> BenchResult {
             }
         }
     }
-    BenchResult { note: "scan thread vanished".into(), ..Default::default() }
+    BenchResult {
+        note: "scan thread vanished".into(),
+        ..Default::default()
+    }
 }
 
 /// What a naive tool does: single-threaded `read_dir` + `symlink_metadata` per entry.
@@ -79,7 +91,9 @@ pub fn bench_baseline(root: &Path) -> BenchResult {
         };
         for e in rd.flatten() {
             let path = e.path();
-            let Ok(md) = fs::symlink_metadata(&path) else { continue };
+            let Ok(md) = fs::symlink_metadata(&path) else {
+                continue;
+            };
             if md.is_dir() {
                 r.dirs += 1;
                 rec(&path, r);
@@ -92,7 +106,10 @@ pub fn bench_baseline(root: &Path) -> BenchResult {
         }
     }
     let t0 = Instant::now();
-    let mut r = BenchResult { engine: "baseline".into(), ..Default::default() };
+    let mut r = BenchResult {
+        engine: "baseline".into(),
+        ..Default::default()
+    };
     rec(root, &mut r);
     r.secs = t0.elapsed().as_secs_f64();
     r

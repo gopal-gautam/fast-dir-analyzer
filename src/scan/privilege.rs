@@ -5,7 +5,9 @@ use std::path::Path;
 use std::ptr;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
+use windows_sys::Win32::Security::{
+    GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
+};
 use windows_sys::Win32::Storage::FileSystem::{GetVolumeInformationW, GetVolumePathNameW};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
@@ -71,8 +73,12 @@ pub fn volume_fs(root: &str) -> Option<String> {
 
 /// True if `path` is itself a volume root such as `C:\`.
 pub fn is_volume_root(path: &Path) -> bool {
-    let Some(root) = volume_root(path) else { return false };
-    let Ok(abs) = std::path::absolute(path) else { return false };
+    let Some(root) = volume_root(path) else {
+        return false;
+    };
+    let Ok(abs) = std::path::absolute(path) else {
+        return false;
+    };
     let mut a = abs.to_string_lossy().replace('/', "\\");
     if !a.ends_with('\\') {
         a.push('\\');
@@ -82,7 +88,9 @@ pub fn is_volume_root(path: &Path) -> bool {
 
 /// Start a new elevated copy of this program (UAC prompt). Returns true if it launched.
 pub fn relaunch_as_admin() -> bool {
-    let Ok(exe) = std::env::current_exe() else { return false };
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
     let verb = wide(std::ffi::OsStr::new("runas"));
     let file = wide(exe.as_os_str());
     let r = unsafe {
@@ -109,6 +117,10 @@ mod tests {
         assert_eq!(volume_fs(&sys).as_deref(), Some("NTFS"));
         let win = std::env::var("windir").unwrap();
         assert!(!is_volume_root(Path::new(&win)));
-        assert!(volume_root(Path::new(&win)).unwrap().eq_ignore_ascii_case(&sys));
+        assert!(
+            volume_root(Path::new(&win))
+                .unwrap()
+                .eq_ignore_ascii_case(&sys)
+        );
     }
 }

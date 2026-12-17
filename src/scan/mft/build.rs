@@ -103,7 +103,11 @@ pub struct Builder {
 
 impl Builder {
     pub fn new(total_records: u64) -> Self {
-        Builder { info: vec![Info::default(); total_records as usize], names: Vec::new(), pool: Vec::new() }
+        Builder {
+            info: vec![Info::default(); total_records as usize],
+            names: Vec::new(),
+            pool: Vec::new(),
+        }
     }
 
     fn slot(&mut self, rec: u64) -> Option<&mut Info> {
@@ -132,7 +136,10 @@ impl Builder {
         }
         let shift = self.pool.len() as u32;
         self.pool.extend_from_slice(&c.pool);
-        self.names.extend(c.names.iter().map(|n| NameLite { start: n.start + shift, ..*n }));
+        self.names.extend(c.names.iter().map(|n| NameLite {
+            start: n.start + shift,
+            ..*n
+        }));
     }
 
     fn name(&self, n: &NameLite) -> &[u16] {
@@ -140,7 +147,9 @@ impl Builder {
     }
 
     fn is(&self, rec: u64, flag: u8) -> bool {
-        self.info.get(rec as usize).is_some_and(|i| i.flags & flag != 0)
+        self.info
+            .get(rec as usize)
+            .is_some_and(|i| i.flags & flag != 0)
     }
 
     /// Build the tree rooted at MFT record `root_rec`.
@@ -149,7 +158,11 @@ impl Builder {
             return Err(format!("MFT record {root_rec} is not a directory"));
         }
         let n_recs = self.info.len();
-        let hidden_mask = if o.include_hidden { 0 } else { ATTR_HIDDEN | ATTR_SYSTEM };
+        let hidden_mask = if o.include_hidden {
+            0
+        } else {
+            ATTR_HIDDEN | ATTR_SYSTEM
+        };
         let live = |rec: u64| self.is(rec, USED);
 
         // Directory adjacency (CSR): parent record -> indices into `names`.
@@ -203,7 +216,8 @@ impl Builder {
                     flags |= dflag::HIDDEN;
                 }
                 let excluded = !o.excluded.is_empty()
-                    && o.excluded.contains(&String::from_utf16_lossy(name).to_lowercase());
+                    && o.excluded
+                        .contains(&String::from_utf16_lossy(name).to_lowercase());
                 if excluded {
                     flags |= dflag::EXCLUDED;
                 }
@@ -218,7 +232,11 @@ impl Builder {
 
         // Files grouped by tree directory (CSR again).
         let n_dirs = tree.len_dirs();
-        let mut seen_file = if o.dedup_hardlinks { vec![false; n_recs] } else { Vec::new() };
+        let mut seen_file = if o.dedup_hardlinks {
+            vec![false; n_recs]
+        } else {
+            Vec::new()
+        };
         let file_names: Vec<u32> = (0..self.names.len() as u32)
             .filter(|&i| {
                 let n = &self.names[i as usize];
@@ -303,19 +321,89 @@ mod tests {
             (5, make_record(dir, 0, 1, &[file_name(5, ".", 3)])),
             (30, make_record(dir, 0, 1, &[file_name(5, "Users", 1)])),
             (31, make_record(dir, 0, 1, &[file_name(30, "Alice", 1)])),
-            (40, make_record(file, 0, 1, &[file_name(31, "a.txt", 1), nonresident_data(0, 8192, 5000, None)])),
-            (41, make_record(file, 0, 1, &[file_name(30, "b.txt", 1), resident(0x80, &[], &[0; 100])])),
+            (
+                40,
+                make_record(
+                    file,
+                    0,
+                    1,
+                    &[
+                        file_name(31, "a.txt", 1),
+                        nonresident_data(0, 8192, 5000, None),
+                    ],
+                ),
+            ),
+            (
+                41,
+                make_record(
+                    file,
+                    0,
+                    1,
+                    &[file_name(30, "b.txt", 1), resident(0x80, &[], &[0; 100])],
+                ),
+            ),
             // Base record without $DATA; sizes live in extension record 50.
             (43, make_record(file, 0, 1, &[file_name(5, "big.iso", 1)])),
-            (50, make_record(file, 43, 0, &[nonresident_data(0, 1 << 20, 1 << 20, None)])),
-            (44, make_record(file, 0, 1, &[std_info(0x2 | 0x4, 0), file_name(5, "secret.sys", 1), resident(0x80, &[], &[0; 10])])),
+            (
+                50,
+                make_record(file, 43, 0, &[nonresident_data(0, 1 << 20, 1 << 20, None)]),
+            ),
+            (
+                44,
+                make_record(
+                    file,
+                    0,
+                    1,
+                    &[
+                        std_info(0x2 | 0x4, 0),
+                        file_name(5, "secret.sys", 1),
+                        resident(0x80, &[], &[0; 10]),
+                    ],
+                ),
+            ),
             // Two hard links.
-            (45, make_record(file, 0, 2, &[file_name(30, "l1", 1), file_name(31, "l2", 1), nonresident_data(0, 4096, 4000, None)])),
+            (
+                45,
+                make_record(
+                    file,
+                    0,
+                    2,
+                    &[
+                        file_name(30, "l1", 1),
+                        file_name(31, "l2", 1),
+                        nonresident_data(0, 4096, 4000, None),
+                    ],
+                ),
+            ),
             (46, make_record(dir, 0, 1, &[file_name(5, "Excluded", 1)])),
-            (47, make_record(file, 0, 1, &[file_name(46, "x", 1), resident(0x80, &[], &[0; 200])])),
-            (48, make_record(dir, 0, 1, &[std_info(0x400 | 0x10, 0), file_name(30, "junction", 1)])),
+            (
+                47,
+                make_record(
+                    file,
+                    0,
+                    1,
+                    &[file_name(46, "x", 1), resident(0x80, &[], &[0; 200])],
+                ),
+            ),
+            (
+                48,
+                make_record(
+                    dir,
+                    0,
+                    1,
+                    &[std_info(0x400 | 0x10, 0), file_name(30, "junction", 1)],
+                ),
+            ),
             // Orphan: parent does not exist.
-            (60, make_record(file, 0, 1, &[file_name(999, "orphan", 1), resident(0x80, &[], &[0; 7])])),
+            (
+                60,
+                make_record(
+                    file,
+                    0,
+                    1,
+                    &[file_name(999, "orphan", 1), resident(0x80, &[], &[0; 7])],
+                ),
+            ),
         ]
     }
 
@@ -348,7 +436,12 @@ mod tests {
     }
 
     fn child(t: &Tree, parent: u32, name: &str) -> u32 {
-        t.dir(parent).children.iter().copied().find(|&c| t.dir_name(c) == name).unwrap()
+        t.dir(parent)
+            .children
+            .iter()
+            .copied()
+            .find(|&c| t.dir_name(c) == name)
+            .unwrap()
     }
 
     #[test]
@@ -368,7 +461,11 @@ mod tests {
     #[test]
     fn extension_record_sizes_merge_into_base() {
         let t = build_with(opts());
-        let big = t.files_of(0).iter().find(|f| t.name(f.name) == "big.iso").unwrap();
+        let big = t
+            .files_of(0)
+            .iter()
+            .find(|f| t.name(f.name) == "big.iso")
+            .unwrap();
         assert_eq!((big.logical, big.alloc), (1 << 20, 1 << 20));
     }
 

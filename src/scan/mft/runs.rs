@@ -65,7 +65,10 @@ pub fn mft_extents(rec0: &mut [u8], sector: usize) -> Option<MftExtents> {
             let run_off = u16::from_le_bytes([a[0x20], a[0x21]]) as usize;
             let runs = decode_runs(a.get(run_off..)?)?;
             let clusters_covered = runs.iter().map(|r| r.1).sum();
-            return Some(MftExtents { runs, clusters_covered });
+            return Some(MftExtents {
+                runs,
+                clusters_covered,
+            });
         }
         off += len;
     }
@@ -87,7 +90,10 @@ mod tests {
     #[test]
     fn rejects_truncated_and_sparse() {
         assert!(decode_runs(&[0x21, 0x10]).is_none());
-        assert!(decode_runs(&[0x01, 0x10, 0x00]).is_none(), "sparse run in $MFT is invalid");
+        assert!(
+            decode_runs(&[0x01, 0x10, 0x00]).is_none(),
+            "sparse run in $MFT is invalid"
+        );
     }
 
     #[test]

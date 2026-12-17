@@ -73,7 +73,9 @@ impl ScanOptions {
         if self.threads > 0 {
             return self.threads;
         }
-        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+        let cores = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4);
         (cores * 2).clamp(8, 64)
     }
 }
@@ -181,10 +183,20 @@ impl Engine {
 
 pub enum ScanEvent {
     Batch(DirBatch),
-    Error { path: String, code: u32 },
+    Error {
+        path: String,
+        code: u32,
+    },
     /// Coarse progress for engines that cannot stream a live tree (MFT).
-    Progress { done: u64, total: u64 },
+    Progress {
+        done: u64,
+        total: u64,
+    },
     /// A fully built tree (MFT engine).
     Bulk(Box<Tree>),
-    Done { elapsed: Duration, engine: Engine, note: String },
+    Done {
+        elapsed: Duration,
+        engine: Engine,
+        note: String,
+    },
 }

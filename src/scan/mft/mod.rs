@@ -70,14 +70,21 @@ impl AlignedBuf {
 }
 impl Drop for AlignedBuf {
     fn drop(&mut self) {
-        unsafe { dealloc(self.ptr.as_ptr(), Layout::from_size_align(self.len, 4096).unwrap()) };
+        unsafe {
+            dealloc(
+                self.ptr.as_ptr(),
+                Layout::from_size_align(self.len, 4096).unwrap(),
+            )
+        };
     }
 }
 
 fn read_exact_at(f: &File, buf: &mut [u8], mut off: u64) -> Result<(), String> {
     let mut done = 0;
     while done < buf.len() {
-        let n = f.seek_read(&mut buf[done..], off).map_err(|e| format!("volume read failed: {e}"))?;
+        let n = f
+            .seek_read(&mut buf[done..], off)
+            .map_err(|e| format!("volume read failed: {e}"))?;
         if n == 0 {
             return Err("unexpected end of volume".into());
         }
@@ -103,7 +110,10 @@ fn volume_data(f: &File) -> Result<NTFS_VOLUME_DATA_BUFFER, String> {
         )
     };
     if ok == 0 {
-        return Err(format!("FSCTL_GET_NTFS_VOLUME_DATA failed: {}", std::io::Error::last_os_error()));
+        return Err(format!(
+            "FSCTL_GET_NTFS_VOLUME_DATA failed: {}",
+            std::io::Error::last_os_error()
+        ));
     }
     Ok(vd)
 }
@@ -126,8 +136,11 @@ fn record_of(path: &std::path::Path) -> Result<u64, String> {
 /// a cancelled scan returns `Ok` without a tree.
 pub fn scan(opts: &ScanOptions, tx: &Sender<ScanEvent>, cancel: &AtomicBool) -> Result<(), String> {
     let device = eligibility(opts)?;
-    let root_rec =
-        if is_volume_root(&opts.root) { ROOT_RECORD } else { record_of(&opts.root)? };
+    let root_rec = if is_volume_root(&opts.root) {
+        ROOT_RECORD
+    } else {
+        record_of(&opts.root)?
+    };
     let vol = std::fs::OpenOptions::new()
         .read(true)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
@@ -155,7 +168,10 @@ pub fn scan(opts: &ScanOptions, tx: &Sender<ScanEvent>, cancel: &AtomicBool) -> 
 
     let chunk = (CHUNK_BYTES as u64 / cluster).max(1) * cluster;
     let chunk = chunk.next_multiple_of(rec_size as u64) as usize;
-    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 32);
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .clamp(2, 32);
 
     let (work_tx, work_rx) = bounded::<(u64, AlignedBuf, usize)>(workers * 2);
     let (free_tx, free_rx) = bounded::<AlignedBuf>(workers * 2 + 2);
@@ -227,7 +243,9 @@ pub fn scan(opts: &ScanOptions, tx: &Sender<ScanEvent>, cancel: &AtomicBool) -> 
         Ok((!cancel.load(Ordering::Relaxed)).then_some(b))
     })?;
 
-    let Some(builder) = builder else { return Ok(()) };
+    let Some(builder) = builder else {
+        return Ok(());
+    };
     let bo = BuildOpts {
         include_hidden: opts.include_hidden,
         dedup_hardlinks: opts.dedup_hardlinks,

@@ -15,7 +15,11 @@ struct Outcome {
 }
 
 fn opts(root: &Path, engine: EngineChoice) -> ScanOptions {
-    ScanOptions { root: root.to_path_buf(), engine, ..ScanOptions::default() }
+    ScanOptions {
+        root: root.to_path_buf(),
+        engine,
+        ..ScanOptions::default()
+    }
 }
 
 fn run(o: ScanOptions) -> Outcome {
@@ -26,13 +30,21 @@ fn run(o: ScanOptions) -> Outcome {
     let mut errors = Vec::new();
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
-        let ev = h.rx.recv_timeout(deadline - Instant::now()).expect("scan timed out");
+        let ev =
+            h.rx.recv_timeout(deadline - Instant::now())
+                .expect("scan timed out");
         match ev {
             ScanEvent::Batch(b) => tree.insert(b),
             ScanEvent::Error { path, code } => errors.push((path, code)),
             ScanEvent::Bulk(t) => tree = *t,
             ScanEvent::Progress { .. } => {}
-            ScanEvent::Done { engine, .. } => return Outcome { tree, errors, engine },
+            ScanEvent::Done { engine, .. } => {
+                return Outcome {
+                    tree,
+                    errors,
+                    engine,
+                };
+            }
         }
     }
 }
@@ -95,7 +107,10 @@ fn totals_match_reference() {
         assert_eq!(r.total_logical, bytes, "{e:?}");
         assert_eq!(r.file_count, files, "{e:?}");
         assert_eq!(r.dir_count, dirs, "{e:?}");
-        assert!(r.total_alloc >= r.total_logical / 2, "{e:?} alloc looks wrong");
+        assert!(
+            r.total_alloc >= r.total_logical / 2,
+            "{e:?} alloc looks wrong"
+        );
         assert!(out.errors.is_empty(), "{e:?}: {:?}", out.errors);
     }
 }
@@ -104,9 +119,15 @@ fn totals_match_reference() {
 fn engine_reported_matches_choice() {
     let td = tempfile::tempdir().unwrap();
     make_sample(td.path());
-    assert_eq!(run(opts(td.path(), EngineChoice::Portable)).engine, scan::Engine::WalkStd);
+    assert_eq!(
+        run(opts(td.path(), EngineChoice::Portable)).engine,
+        scan::Engine::WalkStd
+    );
     #[cfg(windows)]
-    assert_eq!(run(opts(td.path(), EngineChoice::Walk)).engine, scan::Engine::Walk);
+    assert_eq!(
+        run(opts(td.path(), EngineChoice::Walk)).engine,
+        scan::Engine::Walk
+    );
 }
 
 #[test]
@@ -118,7 +139,13 @@ fn excluded_names_are_not_descended() {
         o.excluded = vec!["DIR0".into()]; // case-insensitive
         let out = run(o);
         let t = &out.tree;
-        let d0 = t.dir(0).children.iter().copied().find(|&c| t.dir_name(c) == "dir0").unwrap();
+        let d0 = t
+            .dir(0)
+            .children
+            .iter()
+            .copied()
+            .find(|&c| t.dir_name(c) == "dir0")
+            .unwrap();
         assert!(t.dir(d0).flags & dflag::EXCLUDED != 0, "{e:?}");
         assert_eq!(t.dir(d0).file_count, 0, "{e:?}");
     }
@@ -128,7 +155,11 @@ fn excluded_names_are_not_descended() {
 fn hidden_files_skipped_when_disabled() {
     let td = tempfile::tempdir().unwrap();
     fs::write(td.path().join("visible.txt"), b"12345").unwrap();
-    let hidden = if cfg!(windows) { "secret.txt" } else { ".secret.txt" };
+    let hidden = if cfg!(windows) {
+        "secret.txt"
+    } else {
+        ".secret.txt"
+    };
     fs::write(td.path().join(hidden), b"1234567890").unwrap();
     #[cfg(windows)]
     assert!(
@@ -167,7 +198,12 @@ fn long_paths_are_scanned() {
     assert!(deep.as_os_str().len() > 300);
     for e in engines() {
         let out = run(opts(td.path(), e));
-        assert_eq!(out.tree.dir(0).total_logical, 1234, "{e:?}: {:?}", out.errors);
+        assert_eq!(
+            out.tree.dir(0).total_logical,
+            1234,
+            "{e:?}: {:?}",
+            out.errors
+        );
         assert_eq!(out.tree.dir(0).dir_count, 6, "{e:?}");
     }
 }
@@ -185,7 +221,11 @@ fn junction_loop_not_followed() {
         .arg(td.path())
         .output()
         .unwrap();
-    assert!(st.status.success(), "{}", String::from_utf8_lossy(&st.stdout));
+    assert!(
+        st.status.success(),
+        "{}",
+        String::from_utf8_lossy(&st.stdout)
+    );
     for e in engines() {
         for follow in [false, true] {
             let mut o = opts(td.path(), e);
@@ -199,8 +239,20 @@ fn junction_loop_not_followed() {
                 // Followed once, never recursively: finite and at most double.
                 assert!(t.dir(0).total_logical <= bytes * 2, "{e:?}");
             }
-            let d1 = t.dir(0).children.iter().copied().find(|&c| t.dir_name(c) == "dir1").unwrap();
-            let lp = t.dir(d1).children.iter().copied().find(|&c| t.dir_name(c) == "loop").unwrap();
+            let d1 = t
+                .dir(0)
+                .children
+                .iter()
+                .copied()
+                .find(|&c| t.dir_name(c) == "dir1")
+                .unwrap();
+            let lp = t
+                .dir(d1)
+                .children
+                .iter()
+                .copied()
+                .find(|&c| t.dir_name(c) == "loop")
+                .unwrap();
             assert!(t.dir(lp).flags & dflag::REPARSE != 0, "{e:?}");
         }
     }
@@ -215,7 +267,11 @@ fn access_denied_is_recorded_and_scan_continues() {
     fs::create_dir(&locked).unwrap();
     fs::write(locked.join("x.bin"), vec![0u8; 999]).unwrap();
     let icacls = |args: &[&str]| {
-        let s = std::process::Command::new("icacls").arg(&locked).args(args).output().unwrap();
+        let s = std::process::Command::new("icacls")
+            .arg(&locked)
+            .args(args)
+            .output()
+            .unwrap();
         assert!(s.status.success(), "{}", String::from_utf8_lossy(&s.stdout));
     };
     icacls(&["/deny", "*S-1-1-0:(RD)"]);
@@ -223,11 +279,24 @@ fn access_denied_is_recorded_and_scan_continues() {
     for e in engines() {
         let out = run(opts(td.path(), e));
         assert_eq!(out.errors.len(), 1, "{e:?}: {:?}", out.errors);
-        assert!(out.errors[0].0.ends_with("locked"), "{e:?}: {:?}", out.errors);
-        assert!(!out.errors[0].0.starts_with(r"\\?\"), "display path keeps no prefix");
+        assert!(
+            out.errors[0].0.ends_with("locked"),
+            "{e:?}: {:?}",
+            out.errors
+        );
+        assert!(
+            !out.errors[0].0.starts_with(r"\\?\"),
+            "display path keeps no prefix"
+        );
         assert_eq!(out.tree.dir(0).total_logical, bytes, "{e:?}");
         let t = &out.tree;
-        let l = t.dir(0).children.iter().copied().find(|&c| t.dir_name(c) == "locked").unwrap();
+        let l = t
+            .dir(0)
+            .children
+            .iter()
+            .copied()
+            .find(|&c| t.dir_name(c) == "locked")
+            .unwrap();
         assert!(t.dir(l).flags & dflag::ERROR != 0);
     }
     icacls(&["/remove:d", "*S-1-1-0"]);
@@ -262,8 +331,11 @@ fn hardlinks_counted_once_only_when_dedup_enabled() {
     fs::create_dir(td.path().join("a")).unwrap();
     fs::create_dir(td.path().join("b")).unwrap();
     fs::write(td.path().join("a").join("data.bin"), vec![0u8; 5000]).unwrap();
-    fs::hard_link(td.path().join("a").join("data.bin"), td.path().join("b").join("link.bin"))
-        .unwrap();
+    fs::hard_link(
+        td.path().join("a").join("data.bin"),
+        td.path().join("b").join("link.bin"),
+    )
+    .unwrap();
     let mut o = opts(td.path(), EngineChoice::Walk);
     assert_eq!(run(o.clone()).tree.dir(0).total_logical, 10_000);
     o.dedup_hardlinks = true;
@@ -288,7 +360,12 @@ fn live_mft_matches_walker() {
     assert_eq!(a.file_count, b.file_count);
     assert_eq!(a.dir_count, b.dir_count);
     let diff = a.total_logical.abs_diff(b.total_logical) as f64;
-    assert!(diff <= b.total_logical as f64 * 0.01, "{} vs {}", a.total_logical, b.total_logical);
+    assert!(
+        diff <= b.total_logical as f64 * 0.01,
+        "{} vs {}",
+        a.total_logical,
+        b.total_logical
+    );
 }
 
 #[test]
@@ -315,13 +392,16 @@ fn cancel_stops_quickly() {
         let _first = h.rx.recv().unwrap();
         h.cancel.store(true, Ordering::Relaxed);
         let t0 = Instant::now();
-        loop {
-            match h.rx.recv_timeout(Duration::from_secs(5)).expect("no Done after cancel") {
-                ScanEvent::Done { .. } => break,
-                _ => {}
-            }
-        }
-        assert!(t0.elapsed() < Duration::from_secs(1), "{e:?} took {:?}", t0.elapsed());
+        while !matches!(
+            h.rx.recv_timeout(Duration::from_secs(5))
+                .expect("no Done after cancel"),
+            ScanEvent::Done { .. }
+        ) {}
+        assert!(
+            t0.elapsed() < Duration::from_secs(1),
+            "{e:?} took {:?}",
+            t0.elapsed()
+        );
     }
 }
 

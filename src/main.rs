@@ -6,6 +6,7 @@ use mimalloc::MiMalloc;
 static GLOBAL: MiMalloc = MiMalloc;
 
 mod app;
+mod ui;
 
 use fast_dir_analyzer::scan::{self, EngineChoice};
 
@@ -78,9 +79,17 @@ fn main() -> eframe::Result {
             .with_title("Fast Dir Analyzer"),
         ..Default::default()
     };
+    // `fast-dir-analyzer <folder>` opens and immediately scans that folder.
+    let initial = std::env::args().nth(1).filter(|a| !a.starts_with("--"));
     eframe::run_native(
         "Fast Dir Analyzer",
         options,
-        Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
+        Box::new(move |cc| {
+            let mut app = app::App::new(cc);
+            if let Some(p) = initial {
+                app.scan_path(p);
+            }
+            Ok(Box::new(app))
+        }),
     )
 }

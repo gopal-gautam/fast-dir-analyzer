@@ -5,8 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
-pub use crate::scan::{dflag, fattr};
 use crate::scan::{DirBatch, FileRec};
+pub use crate::scan::{dflag, fattr};
 
 pub const NO_PARENT: u32 = u32::MAX;
 
@@ -131,14 +131,19 @@ impl Tree {
     fn push_name(&mut self, name: &[u16]) -> NameRef {
         let off = self.names.len() as u32;
         self.names.extend_from_slice(name);
-        NameRef { off, len: name.len() as u32 }
+        NameRef {
+            off,
+            len: name.len() as u32,
+        }
     }
 
     fn ensure(&mut self, id: u32) {
         let need = id as usize + 1;
         if self.dirs.len() < need {
-            self.dirs
-                .resize(need, DirNode::placeholder(NO_PARENT, NameRef::default(), 0, dflag::REMOVED));
+            self.dirs.resize(
+                need,
+                DirNode::placeholder(NO_PARENT, NameRef::default(), 0, dflag::REMOVED),
+            );
         }
     }
 
@@ -299,7 +304,9 @@ impl Tree {
         if stale {
             let mut kids = std::mem::take(&mut self.dirs[id as usize].children);
             kids.sort_unstable_by(|&x, &y| {
-                self.dirs[y as usize].size(mode).cmp(&self.dirs[x as usize].size(mode))
+                self.dirs[y as usize]
+                    .size(mode)
+                    .cmp(&self.dirs[x as usize].size(mode))
             });
             let d = &mut self.dirs[id as usize];
             d.children = kids;
@@ -326,8 +333,13 @@ impl Tree {
         if d.flags & dflag::REMOVED != 0 || d.parent == NO_PARENT {
             return;
         }
-        let (parent, l, a, f, n) =
-            (d.parent, d.total_logical, d.total_alloc, d.file_count, d.dir_count + 1);
+        let (parent, l, a, f, n) = (
+            d.parent,
+            d.total_logical,
+            d.total_alloc,
+            d.file_count,
+            d.dir_count + 1,
+        );
         self.subtract_up(parent, l, a, f, n);
         self.dirs[parent as usize].children.retain(|&c| c != id);
         self.dirs[id as usize].flags |= dflag::REMOVED;
@@ -355,7 +367,12 @@ impl Tree {
     pub fn add_dir(&mut self, parent: u32, name: &[u16], modified: u32, flags: u8) -> u32 {
         let id = self.dirs.len() as u32;
         let name = self.push_name(name);
-        self.dirs.push(DirNode::placeholder(parent, name, modified, flags | dflag::SCANNED));
+        self.dirs.push(DirNode::placeholder(
+            parent,
+            name,
+            modified,
+            flags | dflag::SCANNED,
+        ));
         self.dirs[parent as usize].children.push(id);
         id
     }
@@ -384,7 +401,13 @@ impl Tree {
         self.dirs[0].flags |= dflag::SCANNED;
         for id in (1..self.dirs.len()).rev() {
             let d = &self.dirs[id];
-            let (p, l, a, f, n) = (d.parent, d.total_logical, d.total_alloc, d.file_count, d.dir_count);
+            let (p, l, a, f, n) = (
+                d.parent,
+                d.total_logical,
+                d.total_alloc,
+                d.file_count,
+                d.dir_count,
+            );
             if p == NO_PARENT {
                 continue;
             }
@@ -409,13 +432,31 @@ mod tests {
         s.encode_utf16().collect()
     }
     fn file(name: &str, logical: u64, alloc: u64) -> FileRec {
-        FileRec { name: w(name), logical, alloc, modified: 7, attrs: 0 }
+        FileRec {
+            name: w(name),
+            logical,
+            alloc,
+            modified: 7,
+            attrs: 0,
+        }
     }
     fn sub(id: u32, name: &str) -> SubDir {
-        SubDir { id, name: w(name), modified: 0, flags: 0 }
+        SubDir {
+            id,
+            name: w(name),
+            modified: 0,
+            flags: 0,
+        }
     }
     fn batch(id: u32, parent: u32, subdirs: Vec<SubDir>, files: Vec<FileRec>) -> DirBatch {
-        DirBatch { id, parent, name: Vec::new(), subdirs, files, flags: 0 }
+        DirBatch {
+            id,
+            parent,
+            name: Vec::new(),
+            subdirs,
+            files,
+            flags: 0,
+        }
     }
 
     /// root(0) -> a(1) -> b(2) with one 100/4096 file in b.
@@ -468,13 +509,24 @@ mod tests {
     #[test]
     fn children_sorted_by_mode_desc() {
         let mut t = Tree::new("R", true);
-        t.insert(batch(0, NO_PARENT, vec![sub(1, "x"), sub(2, "y"), sub(3, "z")], vec![]));
+        t.insert(batch(
+            0,
+            NO_PARENT,
+            vec![sub(1, "x"), sub(2, "y"), sub(3, "z")],
+            vec![],
+        ));
         // x: big logical, small alloc (compressed); y: middle; z: small logical, big alloc.
         t.insert(batch(1, 0, vec![], vec![file("x", 1000, 10)]));
         t.insert(batch(2, 0, vec![], vec![file("y", 500, 500)]));
         t.insert(batch(3, 0, vec![], vec![file("z", 1, 4096)]));
-        assert_eq!(t.children_sorted(0, SizeMode::Alloc).to_vec(), vec![3, 2, 1]);
-        assert_eq!(t.children_sorted(0, SizeMode::Logical).to_vec(), vec![1, 2, 3]);
+        assert_eq!(
+            t.children_sorted(0, SizeMode::Alloc).to_vec(),
+            vec![3, 2, 1]
+        );
+        assert_eq!(
+            t.children_sorted(0, SizeMode::Logical).to_vec(),
+            vec![1, 2, 3]
+        );
         assert_eq!(t.size(3, SizeMode::Alloc), 4096);
         assert_eq!(t.size(3, SizeMode::Logical), 1);
     }

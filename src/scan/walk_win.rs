@@ -50,8 +50,11 @@ impl Drop for Handle {
 
 impl NativeLister {
     pub fn new(dedup_hardlinks: bool) -> Self {
-        let seen = dedup_hardlinks
-            .then(|| (0..SHARDS).map(|_| Mutex::new(FxHashSet::default())).collect());
+        let seen = dedup_hardlinks.then(|| {
+            (0..SHARDS)
+                .map(|_| Mutex::new(FxHashSet::default()))
+                .collect()
+        });
         NativeLister { seen }
     }
 
@@ -81,7 +84,9 @@ impl NativeLister {
             )
         };
         if h == INVALID_HANDLE_VALUE {
-            return Err(io::Error::from_raw_os_error(unsafe { GetLastError() } as i32));
+            return Err(io::Error::from_raw_os_error(
+                unsafe { GetLastError() } as i32
+            ));
         }
         let h = Handle(h);
         BUF.with(|b| self.query_all(&h, &mut b.borrow_mut()))
@@ -147,7 +152,11 @@ impl NativeLister {
                 let attrs = win_attrs(e.FileAttributes);
                 let modified = filetime_to_1980(e.LastWriteTime);
                 if e.FileAttributes & 0x10 != 0 {
-                    out.dirs.push(RawDir { name: name.to_vec(), modified, attrs });
+                    out.dirs.push(RawDir {
+                        name: name.to_vec(),
+                        modified,
+                        attrs,
+                    });
                 } else if self.first_sighting(file_id) {
                     out.files.push(FileRec {
                         name: name.to_vec(),
