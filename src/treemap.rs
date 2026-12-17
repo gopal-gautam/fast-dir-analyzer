@@ -164,16 +164,18 @@ pub fn layout(
                 item,
                 depth,
             });
-            if let Item::Dir(c) = item {
-                if depth + 1 < max_depth && r.w > 4.0 * MIN_SIDE && r.h > HEADER + 2.0 * MIN_SIDE {
-                    let inner = R {
-                        x: r.x + 2.0,
-                        y: r.y + HEADER,
-                        w: r.w - 4.0,
-                        h: r.h - HEADER - 2.0,
-                    };
-                    stack.push((c, inner, depth + 1));
-                }
+            if let Item::Dir(c) = item
+                && depth + 1 < max_depth
+                && r.w > 4.0 * MIN_SIDE
+                && r.h > HEADER + 2.0 * MIN_SIDE
+            {
+                let inner = R {
+                    x: r.x + 2.0,
+                    y: r.y + HEADER,
+                    w: r.w - 4.0,
+                    h: r.h - HEADER - 2.0,
+                };
+                stack.push((c, inner, depth + 1));
             }
         }
     }

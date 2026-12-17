@@ -77,15 +77,20 @@ fn u64_at(b: &[u8], o: usize) -> Option<u64> {
 }
 
 /// Verify and undo the update-sequence fixups in place.
-pub(crate) fn apply_fixups(buf: &mut [u8], sector: usize) -> Option<()> {
+///
+/// The stride is always 512 bytes, whatever the volume's sector size: NTFS
+/// uses 512-byte update-sequence strides even on 4K-native disks. `_sector`
+/// is kept for call-site symmetry with the volume geometry.
+pub(crate) fn apply_fixups(buf: &mut [u8], _sector: usize) -> Option<()> {
+    const STRIDE: usize = 512;
     let usa_off = u16_at(buf, 4)? as usize;
     let usa_count = u16_at(buf, 6)? as usize;
-    if usa_count == 0 || sector < 2 || (usa_count - 1) * sector > buf.len() {
+    if usa_count == 0 || (usa_count - 1) * STRIDE > buf.len() {
         return None;
     }
     let usn = u16_at(buf, usa_off)?;
     for i in 1..usa_count {
-        let end = i * sector - 2;
+        let end = i * STRIDE - 2;
         if u16_at(buf, end)? != usn {
             return None;
         }
@@ -144,8 +149,10 @@ fn parse_inner(buf: &mut [u8], sector: usize, out: &mut ParsedRecord) -> Option<
                 let start = out.name_buf.len() as u32;
                 out.name_buf.extend(
                     chars
-                        .chunks_exact(2)
-                        .map(|c| u16::from_le_bytes([c[0], c[1]])),
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|c| u16::from_le_bytes(*c)),
                 );
                 let na = NameAttr {
                     parent,
@@ -180,10 +187,10 @@ fn parse_inner(buf: &mut [u8], sector: usize, out: &mut ParsedRecord) -> Option<
         }
         off += len;
     }
-    if out.names.is_empty() {
-        if let Some(d) = dos_fallback {
-            out.names.push(d);
-        }
+    if out.names.is_empty()
+        && let Some(d) = dos_fallback
+    {
+        out.names.push(d);
     }
     Some(())
 }
@@ -448,5 +455,22 @@ pub(crate) mod tests {
         assert!(p.names.is_empty());
         assert_eq!(p.data, None);
         assert!(p.is_dir);
+    }
+
+    #[test]
+    fn fixups_use_512_byte_stride_on_4k_sector_volumes() {
+        // NTFS always protects records in 512-byte strides, even when the
+        // volume reports 4096-byte sectors (4Kn disks).
+        let mut r = make_record(0x1, 0, 1, &[]);
+        assert!(apply_fixups(&mut r, 4096).is_some());
+        assert_eq!(&r[SECTOR - 2..SECTOR], &[0, 0], "first stride restored");
+        assert_eq!(
+            &r[2 * SECTOR - 2..2 * SECTOR],
+            &[0, 0],
+            "second stride restored"
+        );
+        let mut p = ParsedRecord::default();
+        let mut r2 = make_record(0x1, 0, 1, &[]);
+        assert!(parse(&mut r2, 5, 4096, &mut p));
     }
 }

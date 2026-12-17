@@ -118,8 +118,15 @@ fn volume_data(f: &File) -> Result<NTFS_VOLUME_DATA_BUFFER, String> {
     Ok(vd)
 }
 
-/// MFT record number of a directory (for subfolder scans).
-fn record_of(path: &std::path::Path) -> Result<u64, String> {
+/// MFT record number and volume serial of a directory (for subfolder scans).
+/// Links are refused: their target may live on another volume.
+fn record_of(path: &std::path::Path) -> Result<(u64, u32), String> {
+    use std::os::windows::fs::MetadataExt;
+    let md = std::fs::symlink_metadata(path).map_err(|e| format!("cannot open folder: {e}"))?;
+    if md.file_attributes() & 0x400 != 0 {
+        // FILE_ATTRIBUTE_REPARSE_POINT
+        return Err("folder is a junction or link".into());
+    }
     let f = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(0x0200_0000) // FILE_FLAG_BACKUP_SEMANTICS (needed for directories)
@@ -129,17 +136,18 @@ fn record_of(path: &std::path::Path) -> Result<u64, String> {
     if unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut info) } == 0 {
         return Err("cannot read folder id".into());
     }
-    Ok((((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64) & 0xFFFF_FFFF_FFFF)
+    let rec = (((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64) & 0xFFFF_FFFF_FFFF;
+    Ok((rec, info.dwVolumeSerialNumber))
 }
 
 /// Run the MFT engine. `Err` means the caller should fall back to the walker;
 /// a cancelled scan returns `Ok` without a tree.
 pub fn scan(opts: &ScanOptions, tx: &Sender<ScanEvent>, cancel: &AtomicBool) -> Result<(), String> {
     let device = eligibility(opts)?;
-    let root_rec = if is_volume_root(&opts.root) {
-        ROOT_RECORD
+    let root = if is_volume_root(&opts.root) {
+        None
     } else {
-        record_of(&opts.root)?
+        Some(record_of(&opts.root)?)
     };
     let vol = std::fs::OpenOptions::new()
         .read(true)
@@ -147,6 +155,11 @@ pub fn scan(opts: &ScanOptions, tx: &Sender<ScanEvent>, cancel: &AtomicBool) -> 
         .open(&device)
         .map_err(|e| format!("cannot open {device}: {e}"))?;
     let vd = volume_data(&vol)?;
+    let root_rec = match root {
+        None => ROOT_RECORD,
+        Some((rec, serial)) if serial == vd.VolumeSerialNumber as u32 => rec,
+        Some(_) => return Err("folder is on a different volume".into()),
+    };
     let cluster = vd.BytesPerCluster as u64;
     let rec_size = vd.BytesPerFileRecordSegment as usize;
     let sector = vd.BytesPerSector as usize;
@@ -255,4 +268,31 @@ pub fn scan(opts: &ScanOptions, tx: &Sender<ScanEvent>, cancel: &AtomicBool) -> 
     let tree = builder.build(root_rec, &opts.root.to_string_lossy(), &bo)?;
     let _ = tx.send(ScanEvent::Bulk(Box::new(tree)));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn link_roots_are_refused_for_mft() {
+        // A junction can point at another volume; its target's record number
+        // would then be looked up in the wrong MFT.
+        let td = tempfile::tempdir().unwrap();
+        let target = td.path().join("target");
+        std::fs::create_dir(&target).unwrap();
+        let link = td.path().join("link");
+        let ok = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&target)
+            .output()
+            .unwrap()
+            .status
+            .success();
+        assert!(ok, "mklink /J failed");
+        assert!(record_of(&target).is_ok());
+        let err = record_of(&link).unwrap_err();
+        assert!(err.contains("link"), "{err}");
+    }
 }

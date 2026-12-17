@@ -32,9 +32,9 @@ Measured on a real user profile: **300,690 folders, 2,086,061 files, 175 GiB**, 
 |---|---|
 | Naive tool (`read_dir` + per-file `stat`, one thread) | 261 s |
 | Fast Dir Analyzer, native folder walk (no admin) | **5.3 s** |
-| Fast Dir Analyzer, NTFS MFT reader (admin, whole drive) | see below |
 
-<!-- MFT-BENCH -->
+Whole-drive scans as Administrator use the NTFS MFT reader instead (see below); it is new in
+this release, so `--bench` numbers and bug reports from real drives are very welcome.
 
 Run your own numbers with the built-in benchmark (prints to the console):
 
@@ -101,7 +101,7 @@ Click **Restart as admin** in the toolbar to enable the MFT engine.
 
 ## Build from source
 
-Requires [Rust](https://rustup.rs) 1.85 or newer.
+Requires [Rust](https://rustup.rs) 1.95 or newer.
 
 ```powershell
 git clone https://github.com/gopal-gautam/fast-dir-analyzer

@@ -287,11 +287,10 @@ impl App {
             if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 self.start_scan();
             }
-            if ui.button("Browse…").clicked() {
-                if let Some(p) = rfd::FileDialog::new().pick_folder() {
+            if ui.button("Browse…").clicked()
+                && let Some(p) = rfd::FileDialog::new().pick_folder() {
                     self.scan_path(p.to_string_lossy().into_owned());
                 }
-            }
             if self.scanning() {
                 if ui.button("Stop").clicked() {
                     self.stop_scan();

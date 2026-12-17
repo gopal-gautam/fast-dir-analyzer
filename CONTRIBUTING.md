@@ -17,7 +17,7 @@ Run it twice and report the second (warm-cache) run.
 
 ## Getting started
 
-1. Install [Rust](https://rustup.rs) (stable, 1.85+). Windows is the main target.
+1. Install [Rust](https://rustup.rs) (stable, 1.95+). Windows is the main target.
 2. `cargo build` and `cargo run -- C:\some\folder` to open the app on a folder.
 3. Before sending a PR, make sure these pass:
 

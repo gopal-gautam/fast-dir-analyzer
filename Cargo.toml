@@ -2,7 +2,7 @@
 name = "fast-dir-analyzer"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.95"
 description = "A very fast disk space analyzer for Windows: see which folders use your storage, using the NTFS MFT when elevated and a parallel native walker otherwise."
 repository = "https://github.com/gopal-gautam/fast-dir-analyzer"
 license = "MIT OR Apache-2.0"

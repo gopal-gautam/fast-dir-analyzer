@@ -193,10 +193,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 if resp.clicked() || resp.secondary_clicked() {
                     select = Some(r.item);
                 }
-                if resp.double_clicked() {
-                    if let Item::Dir(d) = r.item {
-                        toggle = Some(d);
-                    }
+                if resp.double_clicked()
+                    && let Item::Dir(d) = r.item
+                {
+                    toggle = Some(d);
                 }
                 resp.context_menu(|ui| {
                     if let Some(a) = actions::context_menu(ui, r.item) {

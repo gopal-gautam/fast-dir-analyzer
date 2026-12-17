@@ -86,6 +86,7 @@ pub fn recycle(path: &std::path::Path) -> std::io::Result<()> {
         FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW,
         SHFileOperationW,
     };
+    check_deletable(path)?;
     if std::fs::symlink_metadata(path).is_err() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
@@ -122,8 +123,39 @@ pub fn recycle(path: &std::path::Path) -> std::io::Result<()> {
     ))
 }
 
+/// Refuse paths whose components Win32 normalization would rewrite (trailing
+/// dot or space, reserved device names): the delete would hit a different item.
+fn check_deletable(path: &std::path::Path) -> std::io::Result<()> {
+    if !cfg!(windows) {
+        return Ok(());
+    }
+    const RESERVED: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+    for c in path.components() {
+        let std::path::Component::Normal(name) = c else {
+            continue;
+        };
+        let name = name.to_string_lossy();
+        let stem = name.split('.').next().unwrap_or("").trim_end();
+        let upper = stem.to_ascii_uppercase();
+        let device = RESERVED.contains(&upper.as_str())
+            || ((upper.starts_with("COM") || upper.starts_with("LPT"))
+                && upper.len() == 4
+                && upper.as_bytes()[3].is_ascii_digit());
+        if name.ends_with('.') || name.ends_with(' ') || device {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!(
+                    "\"{name}\" cannot be deleted safely from here; use Explorer or a terminal"
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Delete a file or folder tree permanently.
 pub fn delete_permanent(path: &std::path::Path) -> std::io::Result<()> {
+    check_deletable(path)?;
     let md = std::fs::symlink_metadata(path)?;
     if md.is_dir() {
         std::fs::remove_dir_all(path)
@@ -135,6 +167,25 @@ pub fn delete_permanent(path: &std::path::Path) -> std::io::Result<()> {
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delete_refuses_names_windows_would_rewrite() {
+        // Win32 path normalization strips a trailing dot, so deleting "data."
+        // would hit the sibling "data". Such names must be refused.
+        let td = tempfile::tempdir().unwrap();
+        let sibling = td.path().join("data");
+        std::fs::write(&sibling, b"keep me").unwrap();
+        let mut raw = std::ffi::OsString::from(r"\\?\");
+        raw.push(td.path().join("data.").as_os_str());
+        std::fs::write(std::path::Path::new(&raw), b"odd").unwrap();
+
+        let odd = td.path().join("data.");
+        assert!(delete_permanent(&odd).is_err());
+        assert!(recycle(&odd).is_err());
+        assert!(recycle(&td.path().join("x").join("nul")).is_err());
+        assert!(delete_permanent(&td.path().join("trailing ")).is_err());
+        assert_eq!(std::fs::read(&sibling).unwrap(), b"keep me");
+    }
 
     #[test]
     fn recycle_removes_file_and_folder() {

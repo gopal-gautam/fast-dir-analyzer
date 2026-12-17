@@ -39,10 +39,10 @@ pub fn context_menu(ui: &mut egui::Ui, item: Item) -> Option<Action> {
     if ui.button("Copy path").clicked() {
         a = Some(Action::CopyPath(item));
     }
-    if let Item::Dir(d) = item {
-        if ui.button("Scan this folder").clicked() {
-            a = Some(Action::Rescan(d));
-        }
+    if let Item::Dir(d) = item
+        && ui.button("Scan this folder").clicked()
+    {
+        a = Some(Action::Rescan(d));
     }
     ui.separator();
     if ui
