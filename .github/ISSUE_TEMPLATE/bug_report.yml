@@ -1,0 +1,48 @@
+name: Bug report
+description: Something is wrong, crashes, or shows incorrect sizes
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report a bug!
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run as administrator / normal user
+        2. Scan D:\
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release tag or commit (see the release zip name)
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows version and drive type
+      placeholder: Windows 11 24H2, NTFS SSD (or network share, exFAT USB, ...)
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine shown in the status bar
+      options:
+        - NTFS MFT
+        - Native walk
+        - Portable walk
+        - Not sure
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else? (screenshots, --bench output)
