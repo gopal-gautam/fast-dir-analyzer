@@ -1,8 +1,96 @@
 //! Scan engines and the event types they stream to the UI.
 
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use crossbeam_channel::Receiver;
+use serde::{Deserialize, Serialize};
+
 use crate::tree::Tree;
+
+mod driver;
+#[cfg(windows)]
+pub mod mft;
+pub mod walk_std;
+#[cfg(windows)]
+pub mod walk_win;
+
+pub use driver::{Listing, RawDir, long_path, short_path};
+
+/// Which engine the user asked for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EngineChoice {
+    /// MFT when elevated + NTFS + volume root (or subfolders allowed), else the native walker.
+    #[default]
+    Auto,
+    /// Native walker (Windows) — portable walker elsewhere.
+    Walk,
+    /// Force the MFT reader (falls back to the walker if impossible).
+    Mft,
+    /// Portable `std::fs` walker.
+    Portable,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScanOptions {
+    pub root: PathBuf,
+    pub engine: EngineChoice,
+    /// Worker threads; 0 = automatic.
+    pub threads: usize,
+    pub include_hidden: bool,
+    pub follow_links: bool,
+    pub dedup_hardlinks: bool,
+    /// Directory names (case-insensitive) that are listed but not descended into.
+    pub excluded: Vec<String>,
+    pub low_memory: bool,
+    pub mft_for_subfolders: bool,
+}
+
+impl Default for ScanOptions {
+    fn default() -> Self {
+        ScanOptions {
+            root: PathBuf::new(),
+            engine: EngineChoice::Auto,
+            threads: 0,
+            include_hidden: true,
+            follow_links: false,
+            dedup_hardlinks: false,
+            excluded: Vec::new(),
+            low_memory: false,
+            mft_for_subfolders: false,
+        }
+    }
+}
+
+impl ScanOptions {
+    pub fn thread_count(&self) -> usize {
+        if self.threads > 0 {
+            return self.threads;
+        }
+        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+        (cores * 2).clamp(8, 64)
+    }
+}
+
+/// A running scan. Dropping it stops the workers (their sends start failing).
+pub struct ScanHandle {
+    pub rx: Receiver<ScanEvent>,
+    pub cancel: Arc<AtomicBool>,
+}
+
+/// Start a scan on background threads.
+pub fn start(opts: ScanOptions) -> ScanHandle {
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let c2 = cancel.clone();
+    std::thread::Builder::new()
+        .name("scan-driver".into())
+        .spawn(move || driver::run(opts, tx, c2))
+        .expect("spawn scan thread");
+    ScanHandle { rx, cancel }
+}
 
 /// File attribute bits kept per file (`FileRec::attrs` / `FileEntry::attrs`).
 pub mod fattr {

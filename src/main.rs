@@ -6,9 +6,6 @@ use mimalloc::MiMalloc;
 static GLOBAL: MiMalloc = MiMalloc;
 
 mod app;
-mod scan;
-mod tree;
-mod util;
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
